@@ -1,10 +1,9 @@
 /**
- * cerevi-server API client (shared shape with cerevi-web).
+ * Cerevi data API client.
  *
- * Server endpoints:
- *   GET /registry/specimens                              -> Specimen[]
- *   GET /registry/specimens/{id}                         -> Specimen
- *   GET /ome-zarr/{specimen}/{kind}/{variant}/{mode}/... -> OME-Zarr v0.5
+ * Endpoints (see cerevi-manager/nginx.conf for routing):
+ *   GET /data/specimens.json    -> Specimen[]
+ *   GET /data/{path}            -> See cerevi-server/metadata/specimens.json for actual data path
  */
 
 import axios from "axios";
@@ -31,27 +30,12 @@ api.interceptors.response.use(
 
 export class VISoRAPI {
   static async getSpecimens(): Promise<Specimen[]> {
-    const { data } = await api.get<Specimen[]>("/registry/specimens");
+    const { data } = await api.get<Specimen[]>("/data/specimens.json");
     return data;
   }
 
-  static async getSpecimen(id: string): Promise<Specimen> {
-    const { data } = await api.get<Specimen>(`/registry/specimens/${id}`);
-    return data;
-  }
-
-  /** Build an absolute URL to an OME-Zarr group served by the gateway. */
-  static omeZarrUrl(
-    specimenId: string,
-    kind: DatasetKind,
-    variant: string,
-    mode: ImageMode,
-  ): string {
-    return absoluteApiUrl(`/ome-zarr/${specimenId}/${kind}/${variant}/${mode}`);
-  }
-
-  static getMeshUrl(specimenId: string, variant: string, region: string): string {
-    return absoluteApiUrl(`/meshes/${specimenId}/${variant}/${region}.obj`);
+  static dataUrl(path: string): string {
+    return absoluteApiUrl(`/data/${path}`);
   }
 
   static async healthCheck(): Promise<{ status: string }> {

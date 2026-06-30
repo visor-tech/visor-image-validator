@@ -57,11 +57,10 @@ export interface SetupContext {
   channelCount: number;
   initCh: number;
   channels: ChannelInfo[];
-  meshVariant: string | null;
-  initRegion: string | null;
-  meshDownsampleFactor: number | null;
-  /** Volume autoContrast — the slider reference range. */
   conRange: Vec2;
+  hasMesh: boolean;
+  meshUrl: string;
+  meshDownsampleFactor: number | null;
 }
 
 const FALLBACK_COLORS = ["#00B0FF", "#FF3D3D", "#7CFFB2", "#FFD23D", "#C792FF", "#FF9F45"];
@@ -92,29 +91,43 @@ function buildChannels(volumeInfo: OMEZarrInfo, refInfo: OMEZarrInfo, count: num
   return out;
 }
 
-export async function buildSetupContext(specimen: Specimen): Promise<SetupContext> {
-  const imageVariant = specimen.imageVariants?.[0];
-  if (!imageVariant) throw new Error(`Specimen ${specimen.id} has no image variants`);
-  const meshVariant = specimen.meshVariants?.[0] ?? null;
-  const initRegion = meshVariant ? specimen.meshRegions?.[meshVariant]?.[0] ?? null : null;
-  const meshDownsampleFactor = meshVariant ? specimen.meshDownsampleFactors?.[meshVariant] ?? null : null;
-
-  const volumeUrl = VISoRAPI.omeZarrUrl(specimen.id, "image", imageVariant, "3d");
-  const xyUrl = VISoRAPI.omeZarrUrl(specimen.id, "image", imageVariant, "xy");
-  const xzUrl = VISoRAPI.omeZarrUrl(specimen.id, "image", imageVariant, "xz");
-  const yzUrl = VISoRAPI.omeZarrUrl(specimen.id, "image", imageVariant, "yz");
-
+export async function buildSetupContext(specimen: any): Promise<SetupContext> {
+  const imageVersion = Object.keys(specimen["image"])[0];
+  if (!imageVersion) {
+    throw new Error(`Specimen ${specimen.id} has no image versions`);
+  }
+  const imageFiles = specimen["image"][imageVersion]["files"];
+  const imageModes = specimen["image"][imageVersion]["modes"];
+  const xyUrl = VISoRAPI.dataUrl(imageFiles[imageModes["xy"][0][0]]);
+  const xzUrl = VISoRAPI.dataUrl(imageFiles[imageModes["xz"][0][0]]);
+  const yzUrl = VISoRAPI.dataUrl(imageFiles[imageModes["yz"][0][0]]);
   // sliceAxis (in [x, y, z] order): xy ⇒ z=2, xz ⇒ y=1, yz ⇒ x=0.
-  const [volumeInfo, xySlice, xzSlice, yzSlice] = await Promise.all([
-    openOMEZarr(volumeUrl).catch(() => null),
+  const [xySlice, xzSlice, yzSlice] = await Promise.all([
     openSlice(xyUrl, 2 as SliceAxis),
     openSlice(xzUrl, 1 as SliceAxis),
     openSlice(yzUrl, 0 as SliceAxis),
   ]);
 
+  let meshDownsampleFactor = null;
+  let meshUrl = "";
+  let initRegion = "";
+  const hasMesh = Boolean(
+    specimen["mesh"] && Object.keys(specimen["mesh"]).length > 0,
+  );
+  if (hasMesh) {
+    const meshVersion = Object.keys(specimen["mesh"])[0];
+    meshDownsampleFactor = meshVersion
+      ? (specimen["mesh"][meshVersion]["downsample_factor"] ?? null)
+      : null;
+    const meshFiles = specimen["mesh"][meshVersion]["files"];
+    const meshModes = specimen["mesh"][meshVersion]["modes"];
+    meshUrl = VISoRAPI.dataUrl(meshFiles[meshModes["3d"][0][0]]);
+    initRegion = meshModes["3d"][0][2] ?? "";
+  }
+
   // Volume info is only needed for physical space / channel metadata. Fall
   // back to the xy slice source if the 3d group can't be opened.
-  const volInfo = volumeInfo ?? xySlice.info;
+  const volInfo = xySlice.info;
   const cDim = volInfo.selectionDims.find((d) => d.name === "c");
   const channelCount = cDim?.size ?? 1;
   const initCh = volInfo.defaultSelection.c ?? 0;
@@ -126,23 +139,11 @@ export async function buildSetupContext(specimen: Specimen): Promise<SetupContex
     channelCount,
     initCh,
     channels: buildChannels(volInfo, xySlice.info, channelCount),
-    meshVariant,
-    initRegion,
-    meshDownsampleFactor,
     conRange: [volInfo.autoContrast[0], volInfo.autoContrast[1]],
+    hasMesh,
+    meshUrl,
+    meshDownsampleFactor,
   };
-}
-
-export function hasMesh(
-  ctx: SetupContext,
-): ctx is SetupContext & { meshVariant: string; initRegion: string; meshDownsampleFactor: number } {
-  return Boolean(
-    ctx.meshVariant
-      && ctx.initRegion
-      && ctx.meshDownsampleFactor
-      && Number.isFinite(ctx.meshDownsampleFactor)
-      && ctx.meshDownsampleFactor > 0,
-  );
 }
 
 /** Number of slices along the slice axis for a plane. */

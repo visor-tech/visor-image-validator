@@ -11,7 +11,7 @@ import { createGalavi, type Galavi, type LayerConfig, type State, type ViewConfi
 import type { Plane } from "@/types";
 import type { GalleryChannel } from "@/stores/validator";
 import VISoRAPI from "@/services/api";
-import { fitCamera, hasMesh, physicalFraming, sliceDef, type SetupContext } from "./setup";
+import { fitCamera, physicalFraming, sliceDef, type SetupContext } from "./setup";
 
 export function compositorLayerId(channelIndex: number): string {
   return `comp_c${channelIndex}`;
@@ -151,12 +151,13 @@ export async function buildSliceViewer(opts: BuildSliceViewerOptions): Promise<G
   return createGalavi({ state, views: { main: view } });
 }
 
-function makeMeshDataSize(ctx: SetupContext & { meshDownsampleFactor: number }): Vec3 {
+function makeMeshDataSize(ctx: SetupContext): Vec3 {
   const { size } = physicalFraming(ctx);
+  const downsampleFactor = ctx.meshDownsampleFactor ?? 1;
   return [
-    size[0] / ctx.meshDownsampleFactor,
-    size[1] / ctx.meshDownsampleFactor,
-    size[2] / ctx.meshDownsampleFactor,
+    size[0] / downsampleFactor,
+    size[1] / downsampleFactor,
+    size[2] / downsampleFactor,
   ];
 }
 
@@ -198,7 +199,7 @@ export async function buildNavigatorOverview(opts: BuildNavigatorOptions): Promi
   const { ctx, plane, canvas } = opts;
   const channel = opts.channel === undefined ? ctx.initCh : opts.channel;
 
-  if (!hasMesh(ctx)) {
+  if (ctx.hasMesh === false || ctx.meshDownsampleFactor === null) {
     const fallbackPlane: Plane = plane === "xy" ? "xz" : plane === "yz" ? "xy" : "yz";
     return buildSliceViewer({
       ctx,
@@ -218,7 +219,7 @@ export async function buildNavigatorOverview(opts: BuildNavigatorOptions): Promi
     {
       id: "surface",
       type: "surface",
-      data: { url: VISoRAPI.getMeshUrl(ctx.specimenId, ctx.meshVariant, ctx.initRegion) },
+      data: { url: ctx.meshUrl },
       options: { dataSize: meshSize },
       render: {
         color: "#C7CCD6",

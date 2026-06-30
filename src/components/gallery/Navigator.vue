@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import type { Galavi } from "galavi";
 import { useValidatorStore } from "@/stores/validator";
 import { buildNavigatorOverview, NAVIGATOR_DISTANCE_FACTOR } from "@/galavi/gallery";
-import { hasMesh, physicalFraming, sliceDef } from "@/galavi/setup";
+import { physicalFraming, sliceDef } from "@/galavi/setup";
 import type { Plane } from "@/types";
 
 const props = withDefaults(defineProps<{ plane: Plane; slice: number; max: number; open?: boolean }>(), {
@@ -39,7 +39,7 @@ const lineStyle = computed(() => {
   const ctx = store.setupCtx;
   const w = canvasWidth.value;
   const h = canvasHeight.value;
-  if (!ctx || w <= 0 || h <= 0 || !hasMesh(ctx)) {
+  if (!ctx || w <= 0 || h <= 0 || !ctx.hasMesh) {
     return { left: `calc(${linePct.value}% - 1px)` };
   }
   const frac = props.max > 0 ? props.slice / props.max : 0.5;
@@ -122,7 +122,7 @@ function projectScreenX(point: [number, number, number]): number | null {
 function refreshProjectedBounds(attempt = 0) {
   cancelBoundsRefresh();
   const ctx = store.setupCtx;
-  if (!instance || !ctx || !hasMesh(ctx)) {
+  if (!instance || !ctx || !ctx.hasMesh || !ctx.meshDownsampleFactor) {
     projectedBounds.value = null;
     return;
   }

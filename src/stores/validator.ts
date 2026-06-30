@@ -31,7 +31,7 @@ function midpointSlices(ctx: SetupContext): Record<Plane, number> {
 }
 
 export const useValidatorStore = defineStore("validator", () => {
-  const specimens = ref<Specimen[]>([]);
+  const specimens = ref<Record<string, any>>({});
   const currentSpecimen = ref<Specimen | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -109,7 +109,7 @@ export const useValidatorStore = defineStore("validator", () => {
   }
 
   async function selectSpecimen(specimenId: string) {
-    const specimen = specimens.value.find((s) => s.id === specimenId) ?? null;
+    const specimen = specimens.value[specimenId] ?? null;
     currentSpecimen.value = specimen;
     setupCtx.value = null;
     if (!specimen) {
